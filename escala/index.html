@@ -107,6 +107,7 @@ tr:hover td{background:#F5F8FF}
 .cell-grp{background:#FFF8E1;color:#F57F17;border-radius:5px;padding:3px 8px;display:inline-block;font-weight:700;font-size:10px}
 .cell-lbl{font-size:8px;font-weight:900;display:block;margin-bottom:1px}
 .cell-hr{font-size:9px;font-weight:600}
+.cell-iv{display:block;font-size:8px;font-weight:600;opacity:.75}
 .td-col{font-weight:800;text-align:left!important;padding-left:10px!important;border-right:1px solid var(--border)}
 /* CONTROLES POR LOJA */
 .esc-cfg{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:10px 14px;background:#F0F4FF;border-bottom:1px solid var(--border)}
@@ -1682,6 +1683,11 @@ window.nav=function(id){
     const marca=true;   // todo dia aceita clique, inclusive o que a loja normalmente fecha (pode abrir como dia extra)
     return `<th class="${cls}${fer?' dz-fer':''}${marca?' dz-click':''}"${marca?` data-mhead="${k}" title="Clique para mudar o horário da loja, aumentar a carga do time ou marcar feriado"`:''}><div>${d} ${ddmm(dt)}</div>${tags.join('')}</th>`;
   }
+  // intervalo (CLT): até 4h trabalhadas, sem; de 4h a 6h, 15 min; acima de 6h, 1h. Não conta como hora trabalhada.
+  // Mostra a jornada na loja: T1 sai mais tarde; intermediário e T2 chegam mais cedo.
+  const intervalo=L=>L>360?60:L>240?15:0;
+  function jornada(co,d){ const p=co.place[d], iv=intervalo(p.end-p.start); return (co.tier[d]||0)===0?{ini:p.start,fim:p.end+iv,iv}:{ini:p.start-iv,fim:p.end,iv}; }
+  const txtIv=iv=>iv===60?'1h':iv?iv+'min':'';
   function celula(wk,co,d,dt,mesIdx){
     const fora='';   // dias de outro mês fazem parte da semana: mesma aparência e edição dos demais
     const jan=wk.winR[d]||wk.extraR[d], xtra=!!wk.extraR[d];
@@ -1691,8 +1697,8 @@ window.nav=function(id){
     const attr=`class="cell-edit${fora}" data-mcell="${key}" data-rot="${rot}" data-wi="${wn[0]}" data-wf="${wn[1]}"${xtra?' data-extra="1"':''}`;
     if(!co.work.has(d)&&!(co.xd&&co.xd.has(d))) return `<td ${attr} data-estado="folga" title="Clique para editar o dia"><span class="cell-folga">Folga${mk}</span></td>`;
     const p=co.place[d], o=co.orig[d]||p, pr=co.pre[d]||p, t=co.tier[d]||0, sw=co.swap[d]?'<span class="swap-mk" title="Troca pontual de turno, só para garantir a cobertura">⇄</span>':'';
-    const ext=co.ext[d], ex=ext?'<span class="ext-mk" title="Aumento de carga horária">↑</span>':'';
-    return `<td ${attr} data-estado="trab" data-ini="${p.start}" data-fim="${p.end}" data-oi="${pr.start}" data-of="${pr.end}" title="${ext?`Aumento de carga: era ${hhmm(o.start)}-${hhmm(o.end)} · `:''}Clique para editar o dia"><span class="${ext?'cell-ext':CLS[t]}"><span class="cell-lbl">T${t+1}${sw}${ex}${mk}</span><span class="cell-hr">${hhmm(p.start)}-${hhmm(p.end)}</span></span></td>`;
+    const ext=co.ext[d], ex=ext?'<span class="ext-mk" title="Aumento de carga horária">↑</span>':'', J=jornada(co,d);
+    return `<td ${attr} data-estado="trab" data-ini="${p.start}" data-fim="${p.end}" data-oi="${pr.start}" data-of="${pr.end}" title="Na loja ${hhmm(J.ini)}-${hhmm(J.fim)} · trabalha ${dur(p.end-p.start)}${J.iv?` + ${txtIv(J.iv)} de intervalo`:' (sem intervalo)'}${ext?` · aumento de carga: era ${hhmm(o.start)}-${hhmm(o.end)}`:''} · clique para editar o dia"><span class="${ext?'cell-ext':CLS[t]}"><span class="cell-lbl">T${t+1}${sw}${ex}${mk}</span><span class="cell-hr">${hhmm(J.ini)}-${hhmm(J.fim)}</span>${J.iv?`<span class="cell-iv">intervalo ${txtIv(J.iv)}</span>`:''}</span></td>`;
   }
   function tabela(l,c,wk,mesIdx){
     const {w,dias}=wk;
@@ -1786,7 +1792,7 @@ window.nav=function(id){
     let H=`<div class="alert al-b" style="margin-bottom:12px"><span class="ico">🗓️</span><div class="txt"><strong>Escala 5×2 de ${nome}</strong> — semanas de DOM a SÁB (os dias de outros meses levam uma etiqueta com o mês e são editados normalmente, pois fazem parte da semana). Cada mês é uma simulação própria: o <strong>quadro e os horários</strong> no topo de cada loja valem só para este mês.
       Regras: 42h, folga só de Seg a Qui, mínimo 2 por turno, domingos intercalados (gerente no domingo com menos consultoras), T1 no início da lista e T2 no fim, gerente no T1 de Seg a Qua e no T2 de Qui a Sáb.
       <br><strong>Feriados nacionais</strong> começam com a loja fechada; <strong>datas especiais</strong> (vésperas, Carnaval, Corpus Christi) com horário a definir. O botão <strong>"↳ todas as lojas"</strong> copia a configuração da data para todas. <strong>Feriado municipal:</strong> clique no cabeçalho do dia.
-      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Cabeçalho do dia:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou aumento só daquela pessoa. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Nome:</strong> clique em G/C2/C3… para escrever o nome (vale para todos os meses da loja). <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Tudo fica salvo.</div></div>`;
+      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Cabeçalho do dia:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou aumento só daquela pessoa. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Horário na célula</strong> = chegada e saída, já com o intervalo (até 4h sem; de 4h a 6h, 15 min; acima de 6h, 1h). O intervalo não conta nas 42h: T1 sai mais tarde, quem é do meio e T2 chegam mais cedo. <strong>Nome:</strong> clique em G/C2/C3… para escrever o nome (vale para todos os meses da loja). <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Tudo fica salvo.</div></div>`;
     if(!FIL.sup) H+=`<div class="m-vazio">Escolha a supervisora acima e clique em <strong>Filtrar</strong> para ver as escalas.</div>`;
     lojas.forEach(l=>H+=blocoLoja(MES,l));
     cont.innerHTML=H;
@@ -2049,7 +2055,7 @@ window.nav=function(id){
   const carregar=src=>new Promise((ok,ko)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>ko(new Error('sem conexão com a biblioteca de PDF')); document.head.appendChild(s); });
   const trabNoDia=(co,d)=>co.work.has(d)||!!(co.xd&&co.xd.has(d));   // inclui dia extra (loja aberta num dia em que normalmente fecha)
   function textoCel(wk,co,d){ if(!wk.winR[d]&&!wk.extraR[d]) return wk.fechadoPor[d]==='fer'?'Feriado':'Fechado'; if(!trabNoDia(co,d)) return 'Folga';
-    const p=co.place[d]; return `T${(co.tier[d]||0)+1}${co.ext[d]?' (aumento)':''}\n${hhmm(p.start)}-${hhmm(p.end)}`; }
+    const J=jornada(co,d); return `T${(co.tier[d]||0)+1}${co.ext[d]?' (aumento)':''}${J.iv?' - int. '+txtIv(J.iv):''}\n${hhmm(J.ini)}-${hhmm(J.fim)}`; }
   function tipoCel(wk,co,d){ if(!wk.winR[d]&&!wk.extraR[d]) return wk.fechadoPor[d]==='fer'?'fer':'fech'; if(!trabNoDia(co,d)) return 'folga'; return co.ext[d]?'ext':'t'+Math.min(2,co.tier[d]||0); }
   function gerarPdf(lojas){
     const {jsPDF}=window.jspdf, doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
@@ -2063,7 +2069,8 @@ window.nav=function(id){
       doc.text(`${l.nome} - Escala 5x2 (42h) - ${nome}`,10,12);
       doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(90,90,90);
       doc.text(`Supervisora: ${l.sup}  |  ${c.n} colaboradores  |  Seg-Sex ${jan(c.wd)}  |  Sab ${jan(c.sat)}  |  Dom ${jan(c.sun)}  |  G = gerente, T1 = abertura, T2 = fechamento, roxo = aumento de carga`,10,17);
-      let y=23;
+      doc.text('Horario de cada dia = chegada e saida, ja com o intervalo (ate 4h sem; 4h a 6h 15 min; acima de 6h 1h). O intervalo nao conta nas 42h.',10,21);
+      let y=27;
       if(r.err.length){ doc.text(r.err.join(' '),10,y); return; }
       r.weeks.forEach(wk=>{
         const temEsp=wk.dias.some(dt=>ESPECIAIS[iso(dt)]);   // cabeçalho com nome do feriado fica mais alto
