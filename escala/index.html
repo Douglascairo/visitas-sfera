@@ -211,6 +211,7 @@ th.dz-click:hover{filter:brightness(.93)}
 .m-pop input[type=text]{font-family:Nunito;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px}
 .m-pop .m-pop-ap{background:#059669;border-color:#059669;color:#fff;text-align:center}
 .m-pop .m-pop-ap:hover{background:#047857}
+.m-pop .m-pop-fol{color:#C62828;border-color:#F5C2C0;background:#FDECEA}
 .esc-limpar{margin-left:auto;background:#fff;border:1px solid var(--border);color:var(--azul);font-family:Nunito;font-weight:800;font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer}
 .esc-limpar:hover{background:var(--azul-bg)}
 </style>
@@ -1633,7 +1634,7 @@ window.nav=function(id){
       const pre=`${mes}|${l.cod}|${dom}|`;
       colabs.forEach(co=>ORDEM.forEach(d=>{ const v=ST.ovr[`${pre}${co.id}|${d}`]; if(!v)return;
         if(v==='trab'){ if(winR[d])co.work.add(d); } else co.work.delete(d); }));
-      const apo={}; dias.forEach((dt,i)=>{ const As=apSlots(l.cod).map(a=>(a.dias||{})[iso(dt)]).filter(Boolean); if(As.length) apo[ORDEM[i]]=As; });   // horários dos Apoios nesta semana
+      const apo={}; dias.forEach((dt,i)=>{ const As=apSlots(l.cod).map(a=>(a.dias||{})[iso(dt)]).filter(Array.isArray); if(As.length) apo[ORDEM[i]]=As; });   // folga do apoio não conta;   // horários dos Apoios nesta semana
       const issues=processa(colabs,winR,m,T,lab,apo);
       // aumentos sobre o turno automático — só alargam, nunca encurtam, dentro do horário da loja e com teto de 12h no dia:
       // 1) loja abre mais cedo/fecha mais tarde → quem abre/fecha acompanha; 2) "+X para o time" → T1 sai mais tarde, T2 entra mais cedo;
@@ -1718,12 +1719,13 @@ window.nav=function(id){
       dias.forEach((dt,i)=>{ const d=ORDEM[i], k=iso(dt), jan=wk.winR[d]||wk.extraR[d];
         if(!jan){ h+=`<td><span class="cell-fech">Fechado</span></td>`; return; }
         const F=wk.full[d]||jan, A=(ap.dias||{})[k], attr=`class="cell-edit" data-apdia="${k}" data-ap="${ai}" data-wi="${F[0]}" data-wf="${F[1]}" data-rot="Apoio ${ai+1} · ${wk.lab[d]}"`;
-        if(A){ apTot+=A[1]-A[0]; h+=`<td ${attr} title="Clique para mudar ou tirar o apoio"><span class="cell-ap"><span class="cell-lbl">APOIO</span><span class="cell-hr">${hhmm(A[0])}-${hhmm(A[1])}</span></span></td>`; }
+        if(A==='folga') h+=`<td ${attr} title="Folga do apoio — clique para mudar"><span class="cell-folga">Folga</span></td>`;
+        else if(Array.isArray(A)){ apTot+=A[1]-A[0]; h+=`<td ${attr} title="Clique para mudar ou tirar o apoio"><span class="cell-ap"><span class="cell-lbl">APOIO</span><span class="cell-hr">${hhmm(A[0])}-${hhmm(A[1])}</span></span></td>`; }
         else h+=`<td ${attr} title="Clique para escalar o apoio neste dia"><span class="cell-ap-vazio">+</span></td>`; });
       h+=`<td style="text-align:center;font-weight:800;background:#ECFDF5;color:#047857;white-space:nowrap">${apTot?dur(apTot):'—'}</td></tr>`; });
     h+=`<tr class="dz-foot"><td class="td-col">👥 Equipe</td>`;   // quantas pessoas por dia (abertura/fechamento)
     dias.forEach((dt,i)=>{ const d=ORDEM[i]; if(!wk.winR[d]&&!wk.extraR[d]){h+=`<td>—</td>`;return;}
-      const tr=wk.colabs.filter(co=>co.work.has(d)||(co.xd&&co.xd.has(d))), t1=tr.filter(co=>(co.tier[d]||0)===0).length, nAp=aps.filter(ap=>(ap.dias||{})[iso(dt)]).length;
+      const tr=wk.colabs.filter(co=>co.work.has(d)||(co.xd&&co.xd.has(d))), t1=tr.filter(co=>(co.tier[d]||0)===0).length, nAp=aps.filter(ap=>Array.isArray((ap.dias||{})[iso(dt)])).length;
       h+=`<td>${tr.length}${wk.T>1&&tr.length?` <span style="font-weight:600;color:var(--muted)">(${t1}/${tr.length-t1})</span>`:''}${nAp?` <span style="color:#047857">+${nAp} apoio</span>`:''}</td>`; });
     return h+`<td></td></tr></tbody></table></div>`;
   }
@@ -1973,12 +1975,13 @@ window.nav=function(id){
   }
   // horário do Apoio num dia (dia a dia)
   function abrirPopApoio(el,cod){
-    const k=el.dataset.apdia, ai=+el.dataset.ap, A=(apSlots(cod)[ai].dias||{})[k], wi=+el.dataset.wi, wf=+el.dataset.wf, v=A||[wi,Math.min(wf,wi+480)];
+    const k=el.dataset.apdia, ai=+el.dataset.ap, val=(apSlots(cod)[ai].dias||{})[k], A=Array.isArray(val)?val:null, fol=val==='folga', wi=+el.dataset.wi, wf=+el.dataset.wf, v=A||[wi,Math.min(wf,wi+480)];
     popEl.innerHTML=`<div class="m-pop-h"></div><div class="m-pop-t" style="color:#047857">Horário do apoio <small>(loja ${hhmm(wi)}–${hhmm(wf)})</small></div>
       <label>Entra <input type="time" data-api value="${hhmm(v[0])}"></label>
       <label>Sai <input type="time" data-apf value="${hhmm(v[1])}"></label>
       <button type="button" class="m-pop-ok m-pop-ap" data-apop="ok">${A?'Aplicar horário':'Escalar o apoio'}</button>
-      ${A?'<button type="button" data-apop="tirar">Sem apoio neste dia</button>':''}<div class="m-pop-err" hidden></div>`;
+      ${fol?'':'<button type="button" class="m-pop-fol" data-apop="folga">Marcar folga</button>'}
+      ${val?`<button type="button" data-apop="tirar">${fol?'Tirar a folga':'Sem apoio neste dia'}</button>`:''}<div class="m-pop-err" hidden></div>`;
     popEl.querySelector('.m-pop-h').textContent=el.dataset.rot;
     Object.assign(popEl.dataset,{acod:cod,ak:k,aai:ai,awi:wi,awf:wf}); posicionar(el);
   }
@@ -1992,6 +1995,7 @@ window.nav=function(id){
     const ab=e.target.closest('[data-apop]');
     if(ab){ const cod=+popEl.dataset.acod, k=popEl.dataset.ak, a=apSlotW(cod,+popEl.dataset.aai), ds=a.dias||(a.dias={});
       if(ab.dataset.apop==='tirar') delete ds[k];
+      else if(ab.dataset.apop==='folga') ds[k]='folga';
       else { const i=toMin(popEl.querySelector('[data-api]').value||'x'), f=toMin(popEl.querySelector('[data-apf]').value||'x'), wi=+popEl.dataset.awi, wf=+popEl.dataset.awf;
         const msg=(isNaN(i)||isNaN(f)||f<=i)?'A saída precisa ser depois da entrada.':(i<wi||f>wf)?`Fica fora do horário da loja (${hhmm(wi)}–${hhmm(wf)}).`:(f-i>MAX_DIA_EXT)?'Máximo de 12h no dia.':'';
         if(msg){ const er=popEl.querySelector('.m-pop-err'); er.textContent=msg; er.hidden=false; return; }
@@ -2075,8 +2079,8 @@ window.nav=function(id){
         const body=wk.colabs.map(co=>[(co.ger?'G':'C'+co.id)+(NM[co.id]?' '+NM[co.id]:co.ger?' (gerente)':''),...ORDEM.map(d=>textoCel(wk,co,d)),
           dur(co.total)+(co.extra?`\n+${dur(co.extra)} aumento`:co.alvo<SEM_CHEIA?`\nmeta ${dur(co.alvo)}`:'')]);
         apUsa.forEach(ai=>{ const a=apsP[ai], H=wk.dias.map(dt=>(a.dias||{})[iso(dt)]);
-          body.push([`Apoio ${ai+1}`+(a.nome?' '+a.nome:''),...ORDEM.map((d,i)=>H[i]?`APOIO
-${hhmm(H[i][0])}-${hhmm(H[i][1])}`:(wk.winR[d]||wk.extraR[d])?'-':'Fechado'),dur(H.reduce((t,A)=>t+(A?A[1]-A[0]:0),0))]); });
+          body.push([`Apoio ${ai+1}`+(a.nome?' '+a.nome:''),...ORDEM.map((d,i)=>!(wk.winR[d]||wk.extraR[d])?'Fechado':Array.isArray(H[i])?`APOIO
+${hhmm(H[i][0])}-${hhmm(H[i][1])}`:H[i]==='folga'?'Folga':'-'),dur(H.reduce((t,A)=>t+(Array.isArray(A)?A[1]-A[0]:0),0))]); });
         body.push(['Equipe',...ORDEM.map(d=>(wk.winR[d]||wk.extraR[d])?String(wk.colabs.filter(co=>trabNoDia(co,d)).length)+(apD[d]?` +${apD[d].length} apoio`:''):'-'),'']);
         doc.autoTable({startY:y+2, head, body, theme:'grid', margin:{left:10,right:10},
           styles:{fontSize:7,cellPadding:1.1,halign:'center',valign:'middle',lineColor:[213,223,240],lineWidth:.1,textColor:[30,45,69]},
@@ -2086,7 +2090,7 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}`:(wk.winR[d]||wk.extraR[d])?'-':'Fechado'),dur
             if(h.section==='head'&&ci>=1&&ci<=7){ const e=ESPECIAIS[iso(wk.dias[ci-1])]; if(e&&e.fer) h.cell.styles.fillColor=[192,57,43]; return; }
             if(h.section!=='body'||ci<1||ci>7) return;
             const co=wk.colabs[h.row.index];
-            if(!co&&h.row.index<wk.colabs.length+apUsa.length){ if(/^APOIO/.test(String(h.cell.raw))){ h.cell.styles.fillColor=[209,250,229]; h.cell.styles.textColor=[4,120,87]; h.cell.styles.fontStyle='bold'; } return; }
+            if(!co&&h.row.index<wk.colabs.length+apUsa.length){ if(/^APOIO/.test(String(h.cell.raw))){ h.cell.styles.fillColor=[209,250,229]; h.cell.styles.textColor=[4,120,87]; h.cell.styles.fontStyle='bold'; } else if(h.cell.raw==='Folga'){ h.cell.styles.fillColor=FUNDO.folga; h.cell.styles.textColor=TXT.folga; } return; }
             if(!co){ h.cell.styles.fillColor=[240,244,255]; h.cell.styles.fontStyle='bold'; return; }
             const t=tipoCel(wk,co,ORDEM[ci-1]); h.cell.styles.fillColor=FUNDO[t]; h.cell.styles.textColor=TXT[t]; } });
         y=doc.lastAutoTable.finalY+7;
